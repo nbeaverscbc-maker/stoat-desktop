@@ -1,0 +1,8 @@
+# Fork changes vs upstream (stoatchat/for-desktop, based on v1.7.0 e1724ed)
+
+- **Instance picker**: first-launch "Connect to Stoat" page (Stoat Official button
+  or custom URL validated against `/.well-known/stoat`), plus tray "Change
+  server..." to switch anytime. Choice persists in config as `instanceUrl`.
+  `--force-server` still overrides everything. No changes to the web client.
+- **Dropped** upstream-only release automation (release-please, update webhook)
+  that requires maintainer secrets.
