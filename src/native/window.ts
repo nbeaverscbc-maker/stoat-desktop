@@ -14,18 +14,51 @@ import {
 import windowIconAsset from "../../assets/desktop/icon.png?asset";
 
 import { config } from "./config";
+import { pickerPageUrl } from "./picker";
 import { updateTrayMenu } from "./tray";
 import { startVirtualMic } from "./virtualMic";
 
 // global reference to main window
 export let mainWindow: BrowserWindow;
 
-// currently in-use build
-export const BUILD_URL = new URL(
-  app.commandLine.hasSwitch("force-server")
-    ? app.commandLine.getSwitchValue("force-server")
-    : /*MAIN_WINDOW_VITE_DEV_SERVER_URL ??*/ "https://stoat.chat/app",
-);
+export const DEFAULT_SERVER_URL = "https://stoat.chat/app";
+
+// normalize a user-typed instance address into a clean origin URL
+export function normalizeInstanceUrl(input: string): string | undefined {
+  let candidate = input.trim().replace(/\/+$/, "");
+  if (!candidate) return undefined;
+  if (!/^https?:\/\//i.test(candidate)) {
+    candidate = "https://" + candidate;
+  }
+  try {
+    const url = new URL(candidate);
+    if (!url.hostname) return undefined;
+    const path = url.pathname === "/" ? "" : url.pathname.replace(/\/+$/, "");
+    return url.origin + path + "/";
+  } catch {
+    return undefined;
+  }
+}
+
+// currently in-use build; may change at runtime when the user picks a
+// different instance through the server picker
+export function getBuildUrl(): URL {
+  if (
+    app.commandLine.hasSwitch("force-server") &&
+    app.commandLine.getSwitchValue("force-server")
+  ) {
+    return new URL(app.commandLine.getSwitchValue("force-server"));
+  }
+  const saved = config.instanceUrl?.trim();
+  return new URL(saved || DEFAULT_SERVER_URL);
+}
+
+// true when no instance has been chosen yet and no override was passed
+export function needsInstancePicker(): boolean {
+  return (
+    !app.commandLine.hasSwitch("force-server") && !config.instanceUrl?.trim()
+  );
+}
 
 // internal window state
 let shouldQuit = false;
@@ -89,10 +122,14 @@ export function createMainWindow() {
     mainWindow.maximize();
   }
 
-  // load the entrypoint
-  mainWindow
-    .loadURL(BUILD_URL.toString())
-    .then(() => mainWindow.webContents.reload());
+  // load the entrypoint, or the instance picker when no server is set up
+  if (needsInstancePicker()) {
+    mainWindow.loadFile(pickerPageUrl());
+  } else {
+    mainWindow
+      .loadURL(getBuildUrl().toString())
+      .then(() => mainWindow.webContents.reload());
+  }
 
   // minimise window to tray
   mainWindow.on("close", (event) => {
@@ -286,6 +323,36 @@ ipcMain.on("maximise", () =>
   mainWindow?.isMaximized() ? mainWindow.unmaximize() : mainWindow?.maximize(),
 );
 ipcMain.on("close", () => mainWindow?.close());
+
+// server picker: verify an instance address from the main process
+// (avoids CORS entirely), then apply it and load the chosen server
+ipcMain.handle("instance:verify", async (_event, rawUrl: unknown) => {
+  const url = normalizeInstanceUrl(typeof rawUrl === "string" ? rawUrl : "");
+  if (!url) return { ok: false, reason: "invalid-url" };
+  try {
+    const origin = new URL(url).origin;
+    const response = await fetch(origin + "/.well-known/stoat", {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!response.ok) return { ok: false, reason: "not-a-server" };
+    await response.json();
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "unreachable" };
+  }
+});
+
+ipcMain.on("instance:apply", (_event, rawUrl: unknown) => {
+  const url = normalizeInstanceUrl(typeof rawUrl === "string" ? rawUrl : "");
+  if (!url) return;
+  config.instanceUrl = url;
+  mainWindow?.loadURL(url).then(() => mainWindow?.webContents.reload());
+});
+
+// (re)open the instance picker inside the main window
+export function showInstancePicker() {
+  mainWindow?.loadFile(pickerPageUrl());
+}
 
 /**
  * Quit the entire app
