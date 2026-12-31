@@ -46,3 +46,10 @@ jobs:
 
       - name: Build
         run: pnpm package
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: stoat-package-${{ matrix.os }}
+          path: out/
+          if-no-files-found: error

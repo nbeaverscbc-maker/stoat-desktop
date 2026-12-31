@@ -6,3 +6,5 @@
   `--force-server` still overrides everything. No changes to the web client.
 - **Dropped** upstream-only release automation (release-please, update webhook)
   that requires maintainer secrets.
+- **CI**: package builds now upload as workflow artifacts (upstream build step
+  was validation-only and threw its output away).
