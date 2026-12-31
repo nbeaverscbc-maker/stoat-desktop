@@ -7,4 +7,5 @@
 - **Dropped** upstream-only release automation (release-please, update webhook)
   that requires maintainer secrets.
 - **CI**: package builds now upload as workflow artifacts (upstream build step
-  was validation-only and threw its output away).
+  was validation-only and threw its output away). Build matrix includes
+  `ubuntu-latest`, so a Linux package is published alongside Windows/macOS.
